@@ -1,273 +1,281 @@
-# 📄 DocuAI — Complete Project Architecture & Codebase Report
+# DocuAI — Project Architecture, Analysis & Repair Report
 
-## 📌 Executive Overview & Goal
+← [AGENTS.md](AGENTS.md)
 
-**DocuAI** is a resilient, autonomous **AI Research Agent** built with **TypeScript**, **Express**, **Crawlee**, **JSDOM**, **Readability**, and **OpenRouter (Gemini)**.
+## Executive Overview
 
-It acts as an expert research assistant capable of:
-1. **Interactive Conversational AI**: Responding to user queries with structured answers and 3 suggested follow-up questions.
-2. **Autonomous Web Research**: Recognizing when real-time or external data is needed, executing background DuckDuckGo web searches, scraping web pages, converting HTML to clean Markdown, and incorporating fresh evidence into the answer context.
-3. **Structured Report Generation**: Compiling multi-turn conversation logs into an executive summary and detailed section-by-section report saved atomically to disk (`./report.txt` & `./output/report.txt`).
-4. **Dual Interfaces**: Exposed as both a **RESTful HTTP API** (`POST /api/chat`) for web applications and a **Terminal CLI** (`npm run chat`).
+**DocuAI** is an autonomous AI research and news agent built with **TypeScript**, **Express**, **Crawlee**, **JSDOM**, **Mozilla Readability**, **Turndown**, and **OpenRouter**.
 
----
+It provides:
 
-## 🏗️ Visual Architecture Diagram
+1. **Interactive chat** — answers user questions and returns up to 3 follow-up suggestions.
+2. **Autonomous web research** — decides when fresh external data is needed, searches DuckDuckGo, scrapes top results, converts pages to clean Markdown, and answers using the fresh evidence.
+3. **Structured report generation** — compiles the conversation into a report saved atomically to `./output/report.txt` and `./report.txt`.
+4. **Two interfaces** — an HTTP REST API (`npm run dev`) and an interactive terminal CLI (`npm run chat`).
 
-The visual architecture diagram has been generated and saved in Draw.io format:
-- **Draw.io File**: [projectvisualArc.drawio](file:///d:/shwet/code/DocuAI/projectvisualArc.drawio) (Open using Draw.io, VS Code Draw.io extension, or diagrams.net)
-- **XML Alias File**: [projectvisualArc.xml](file:///d:/shwet/code/DocuAI/projectvisualArc.xml)
-
-### High-Level Architectural Layers
-```
-┌──────────────────────────────────────────────────────────────────────────────────┐
-│                                CLIENT LAYER                                      │
-│    CLI Interface (src/chat.ts)          │   HTTP REST Clients (Postman/Web UI)   │
-└─────────────────────────┬──────────────────────────────────┬─────────────────────┘
-                          │                                  │
-                          ▼                                  ▼
-┌──────────────────────────────────────────────────────────────────────────────────┐
-│                           SERVER & ROUTING LAYER                                 │
-│  Express Server (src/app.ts)  ◄────►  Chat Router & Store (src/routes/chatRoutes.ts)│
-│                                       • Map<string, AgentState> Session Store   │
-└─────────────────────────────────────────┬────────────────────────────────────────┘
-                                          │
-                                          ▼
-┌──────────────────────────────────────────────────────────────────────────────────┐
-│                            AGENT STATE MACHINE (BRAIN)                           │
-│  runGraph Orchestrator Loop (src/services/agentGraph.ts)                        │
-│                                                                                  │
-│  ┌──────────────┐     Output [SEARCH:]     ┌──────────────────┐                  │
-│  │  CHAT State  ├─────────────────────────►│  RESEARCH State  │                  │
-│  └──────┬───────┘◄─────────────────────────┴────────┬─────────┘                  │
-│         │         Inject [SEARCH RESULTS]           │                            │
-│         │ Keyword Trigger                           │ Web Search & Scrape        │
-│         ▼                                           ▼                            │
-│  ┌──────────────┐                          ┌──────────────────┐                  │
-│  │ REPORT State │                          │   ERROR State    │                  │
-│  └──────────────┘                          └──────────────────┘                  │
-└─────────┬───────────────────────────────────────────┬────────────────────────────┘
-          │                                           │
-          ▼                                           ▼
-┌──────────────────────────────────────────────────────────────────────────────────┐
-│                            TOOLS & INTEGRATIONS LAYER                            │
-│  • OpenRouter API (Gemini LLM)                                                   │
-│  • searchEngine.ts (Crawlee CheerioCrawler + DuckDuckGo HTML)                    │
-│  • deepScraper.ts (Crawlee + JSDOM + Readability + Turndown)                     │
-│  • fileSystem.ts (Atomic Temp Write & Sync Rename)                               │
-└──────────────────────────────────────────────────────────────────────────────────┘
-```
+The project originally passed its configured quality gates but failed at runtime when calling OpenRouter. This repair pass fixed the runtime failure, state-leak bugs, scraper formatting issues, and stale documentation/config templates. All quality gates and a live smoke test now pass.
 
 ---
 
-## 📁 Repository & Folder Structure
+## What Was Broken and What Changed
 
-```
-DocuAI/
-├── .agents/                      # Agent governance, skills & taste preferences
-│   └── skills/                   # Project skills (project-init, etc.)
-├── docs/                         # Human-readable architectural decision records & policies
-│   ├── decisions/                # Architecture Decision Records (ADRs)
-│   ├── CODING_RULES.md           # Coding guidelines & git policy
-│   ├── CODING_AGENT_BEHAVIOR.md  # Agent quality gates & STOP rules
-│   ├── CONTEXT_STRATEGY.md       # Documentation lifecycle strategy
-│   ├── FILE_SIZE_RULEBOOK.md     # File size management guidelines
-│   ├── ENGINEERING_PRINCIPLES.md # Engineering rules (SOLID, DRY, KISS)
-│   ├── OPEN_QUESTIONS.md         # Open technical questions & roadmap items
-│   └── README.md                 # Index of docs suite
-├── scripts/                      # Quality assurance & validation scripts
-│   ├── check-file-sizes.ts       # Validates file size thresholds
-│   ├── validate-docs.ts          # Validates doc formatting standards
-│   └── validate-skills.ts        # Validates skill declarations
-├── src/                          # TypeScript source code
-│   ├── routes/
-│   │   └── chatRoutes.ts         # Express HTTP route definitions & session state store
-│   ├── services/
-│   │   └── agentGraph.ts         # Core 3-State agent state machine & LLM integration
-│   ├── tools/
-│   │   ├── deepScraper.ts        # Page content scraper (Crawlee + Readability + Turndown)
-│   │   ├── fileSystem.ts         # Atomic filesystem writer for report output
-│   │   └── searchEngine.ts       # DuckDuckGo HTML search link extractor
-│   ├── app.ts                    # Express application entrypoint & server bootstrap
-│   ├── chat.ts                   # CLI terminal interface entrypoint
-│   ├── types.ts                  # Shared TypeScript interfaces & types
-│   └── app.test.ts               # Integration test suite
-├── output/                       # Output directory for generated reports (report.txt)
-├── AGENTS.md                     # Non-negotiable coding agent rules & instructions
-├── package.json                  # NPM dependencies & scripts (`dev`, `chat`, `qa:all`)
-├── projectvisualArc.drawio       # Visual Architecture diagram (Draw.io format)
-├── projectvisualArc.xml          # Visual Architecture diagram (XML format)
-├── REPORT.md                     # Comprehensive project report (this file)
-└── tsconfig.json                 # TypeScript compiler configuration
-```
+| # | Problem found | Impact | Fix |
+|---|---|---|---|
+| 1 | `callLLM` did not send `max_tokens` | OpenRouter reserved credit for the model's maximum output (up to 131,072 tokens) and rejected requests with HTTP 402 even when a small answer was affordable | Added `max_tokens` to the payload, default `4096`, configurable via `OPENROUTER_MAX_TOKENS`; added a 90s request timeout |
+| 2 | Per-turn fields were never reset | After one report, HTTP responses kept returning `reportGenerated: true` and `reportPath` forever; old `errorReason` values persisted | `runGraph()` now clears `finalReport` and `errorReason` at the start of every turn |
+| 3 | API route searched the entire history for the reply/suggestions | A failed turn could return the previous turn's answer; suggestions could be stale | `chatRoutes.ts` now records the turn start index and only extracts output produced in the current turn |
+| 4 | Request body fields were not type-checked | Non-string `message` or `sessionId` could throw a 500 error | `chatRoutes.ts` validates `message` is a non-empty string and ignores non-string `sessionId` |
+| 5 | Global error handler always returned 500 | Malformed JSON body errors were reported as 500 instead of 400 | Error handler preserves 4xx status codes from Express body parser |
+| 6 | Scraper collapsed all whitespace with `\s+` | Markdown headings, lists, and paragraph breaks were destroyed before being sent to the LLM | Normalize only horizontal whitespace and repeated blank lines, preserving Markdown structure |
+| 7 | Search-command regex and suggestion parser were fragile | Multiline/CRLF model outputs could break scan/parse behavior; more than 3 suggestions could be returned | Added `findSearchCommand()` helper, handled CRLF, capped suggestions at 3 |
+| 8 | `.env.example` was missing required variables | A fresh setup could not configure OpenRouter or Crawlee | Added `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_MAX_TOKENS`, `CRAWLEE_PERSIST_STORAGE`; added `OPENROUTER_MAX_TOKENS=4096` to local `.env` |
+| 9 | `README.md` contained unrendered Handlebars and a truncated license | Setup instructions were broken/misleading | Rewrote README with setup, run commands, API examples, scripts, and troubleshooting |
+| 10 | Docs contained unrendered template placeholders and stale deployment claims | Docs disagreed with implementation | Cleaned `docs/OPEN_QUESTIONS.md`, `docs/DOC_FORMATS.md`, `docs/DEPLOYMENT.md`, `docs/MULTI_TENANCY.md` |
+| 11 | Only a trivial sanity test existed | Regressions in the state machine were undetected | Added tests for the agent state machine, search flow, report flow, error recovery, and atomic report writer |
+| 12 | No production build/start scripts; root `report.txt` untracked | Harder to deploy safely | Added `build`/`start` scripts and ignored generated `/report.txt` |
 
 ---
 
-## 🧩 Detailed Code Block & Module Walkthrough
+## Architecture
 
-### 1️⃣ Central Types Definition — `src/types.ts`
-[src/types.ts](file:///d:/shwet/code/DocuAI/src/types.ts) defines all state contracts and API models for the application.
+```
++----------------------------------------------------------------------------------+
+|                                 CLIENT LAYER                                     |
+|     CLI (src/chat.ts)                    HTTP Clients (curl/Postman/Web UI)      |
++-----------------------------+----------------------------------+-----------------+
+                              |                                  |
+                              v                                  v
++----------------------------------------------------------------------------------+
+|                           SERVER AND ROUTING LAYER                               |
+|   Express (src/app.ts)  <--->  Router + Session Store (src/routes/chatRoutes.ts) |
+|   - POST /api/chat             - Map<sessionId, AgentState>                      |
+|   - GET/DELETE /api/chat/session/:sessionId                                      |
+|   - GET /health                                                                  |
++-------------------------------------------+--------------------------------------+
+                                            |
+                                            v
++----------------------------------------------------------------------------------+
+|                         AGENT STATE MACHINE (src/services/agentGraph.ts)         |
+|   runGraph() loop, up to 8 iterations per user turn                              |
+|                                                                                  |
+|   CHAT ------[SEARCH: query]------> RESEARCH -----search + scrape-----> CHAT     |
+|    |                                                                             |
+|    +---- user asks for report ----> REPORT ----> atomic file write ----> done    |
+|                                                                                  |
+|   Any error ----------------------> ERROR ------> returned error message         |
++-------------------------------------------+--------------------------------------+
+                                            |
+                                            v
++----------------------------------------------------------------------------------+
+|                              TOOLS AND INTEGRATIONS LAYER                        |
+|   OpenRouter API (google/gemini-2.5-flash default, env override)                 |
+|   searchEngine.ts  - Crawlee CheerioCrawler + DuckDuckGo HTML results            |
+|   deepScraper.ts   - Crawlee + JSDOM + Readability + Turndown                    |
+|   fileSystem.ts    - temp-file write + renameSync atomic write                   |
++----------------------------------------------------------------------------------+
+```
 
-```typescript
-export interface Message {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-}
+### State machine behavior
 
-export type StateName = 'CHAT' | 'RESEARCH' | 'REPORT' | 'ERROR';
+- **CHAT**: calls the LLM with the conversation history and chat system prompt. If the LLM outputs a line `[SEARCH: query]`, the query is stored and the state moves to `RESEARCH`. Otherwise the answer is stored, the `[SUGGESTIONS]` block is parsed and removed from the reply, and the turn ends.
+- **RESEARCH**: finds the most recent `[SEARCH: query]` in history, calls `searchDuckDuckGo()` for up to 5 URLs, calls `scrapeUrls()` to fetch clean Markdown, injects a `[SEARCH RESULTS for "..."]` system message, and returns to `CHAT`. If search/scrape fails, a `[SEARCH FAILED]` message is injected and the agent still answers from model knowledge.
+- **REPORT**: triggered when the latest user message contains a report keyword (for example `generate report`, `make a report`, `save report`, `report.txt`). The LLM compiles the conversation into a report, and `writeReportAtomically()` saves it to both `./output/report.txt` and `./report.txt`.
+- **ERROR**: set on LLM/API failures with a human-readable `errorReason`; the next user turn resets the state to `CHAT` and clears the error.
 
-export interface AgentState {
-  sessionId: string;
-  messages: Message[];
-  currentState: StateName;
-  finalReport?: string;
-  errorReason?: string;
-  previousState?: StateName;
-}
+### Module map
 
-export interface ChatApiResponse {
-  sessionId: string;
-  reply: string;
-  suggestions: string[];
-  reportGenerated: boolean;
-  reportPath?: string;
-  error?: string;
+| File | Responsibility |
+|---|---|
+| `src/types.ts` | Shared `Message`, `StateName`, `AgentState`, and `ChatApiResponse` types |
+| `src/app.ts` | Express bootstrap, JSON parsing, `/health`, router mount, global error handler, process safeguards |
+| `src/routes/chatRoutes.ts` | `/api/chat` endpoint, in-memory session store, message/suggestion extraction, session GET/DELETE |
+| `src/services/agentGraph.ts` | State machine loop, OpenRouter call, prompts, report trigger detection, suggestion parsing |
+| `src/tools/searchEngine.ts` | DuckDuckGo HTML result extraction using `CheerioCrawler` |
+| `src/tools/deepScraper.ts` | Page scraping and Markdown extraction using `CheerioCrawler`, `JSDOM`, `Readability`, `Turndown` |
+| `src/tools/fileSystem.ts` | Atomic report writing (`.tmp` file + rename, creates parent directories) |
+| `src/chat.ts` | Terminal CLI with numbered suggestion shortcuts and report preview |
+| `src/app.test.ts` | Basic sanity test |
+| `src/services/agentGraph.test.ts` | State machine unit tests with mocked LLM/search/file writer |
+| `src/tools/fileSystem.test.ts` | Atomic writer tests using temp directories |
+
+---
+
+## HTTP API Reference
+
+### `POST /api/chat`
+
+Request body:
+
+```json
+{
+  "message": "What are the latest AI developments?",
+  "sessionId": "optional-existing-session-id"
 }
 ```
-* **`Message`**: Encapsulates conversation items. `system` messages are used internally to inject web search results and structured JSON suggestions.
-* **`StateName`**: Defines the finite set of state machine nodes (`CHAT`, `RESEARCH`, `REPORT`, `ERROR`).
-* **`AgentState`**: Represents the complete state of a user session passed through `runGraph()`.
-* **`ChatApiResponse`**: The sanitized response contract returned to HTTP clients.
 
----
+Response:
 
-### 2️⃣ Core Brain State Machine — `src/services/agentGraph.ts`
-[src/services/agentGraph.ts](file:///d:/shwet/code/DocuAI/src/services/agentGraph.ts) is the heart of DocuAI. It executes a state loop with up to **8 iterations per turn**.
-
-#### Key Code Blocks:
-* **LLM Caller (`callLLM`)**:
-  Sends system prompt and full message history to OpenRouter (`google/gemini-2.5-flash` model by default with temperature `0.3`).
-* **Report Trigger Detection (`isReportRequest`)**:
-  Scans the user's latest message against keywords (`generate report`, `create report`, `make a report`, `report.txt`, etc.). If matched, immediately routes to `REPORT` state.
-* **`CHAT` State**:
-  * Evaluates if LLM outputs `[SEARCH: <query>]`.
-  * If `[SEARCH:]` is returned, sets `previousState = 'CHAT'` and transitions to `RESEARCH`.
-  * If an answer is returned, parses `[SUGGESTIONS]...[/SUGGESTIONS]`, strips the tag block for the clean reply, and stores suggestions in a special `[AGENT_SUGGESTIONS]: [...]` system message.
-* **`RESEARCH` State**:
-  * Extracts the query from the recent `[SEARCH:]` message.
-  * Calls `searchDuckDuckGo(searchQuery)` to discover top URLs.
-  * Calls `scrapeUrls(urls)` to pull clean Markdown content.
-  * Injects search results as a `system` message: `[SEARCH RESULTS for "..."]` into state history.
-  * Transitions back to `CHAT` so the LLM can generate an answer using the newly fetched evidence.
-* **`REPORT` State**:
-  * Passes full conversation history into `REPORT_PROMPT`.
-  * Generates an Executive Summary, main sections, and sources.
-  * Calls `writeReportAtomically()` to save the result to `./output/report.txt` and `./report.txt`.
-* **`ERROR` State**:
-  * Captures runtime errors and halts loop execution gracefully.
-
----
-
-### 3️⃣ Express Web Server & API Router — `src/app.ts` & `src/routes/chatRoutes.ts`
-* [src/app.ts](file:///d:/shwet/code/DocuAI/src/app.ts):
-  Configures Express, JSON body parsing, `/health` endpoint, global error middleware, and uncaught exception process listeners.
-* [src/routes/chatRoutes.ts](file:///d:/shwet/code/DocuAI/src/routes/chatRoutes.ts):
-  * **In-Memory Store**: `Map<string, AgentState>` preserves conversation state across HTTP calls.
-  * **`POST /api/chat`**: Accepts `{ message, sessionId }`, initializes state if new session, pushes user message, runs `runGraph(state)`, extracts latest assistant reply and parsed suggestions, and returns `ChatApiResponse`.
-  * **`GET /api/chat/session/:sessionId`**: Retrieves public message history for session restoration.
-  * **`DELETE /api/chat/session/:sessionId`**: Clears session memory.
-
----
-
-### 4️⃣ Web Search Engine Tool — `src/tools/searchEngine.ts`
-[src/tools/searchEngine.ts](file:///d:/shwet/code/DocuAI/src/tools/searchEngine.ts) leverages Crawlee's `CheerioCrawler` to fetch DuckDuckGo's HTML search results (`https://html.duckduckgo.com/html/?q=...`).
-* Extracts `a.result__url`, `a.result__link`, and decodes redirect URLs containing `uddg=`.
-* Filters out internal DuckDuckGo links and returns top 5 target web page URLs.
-
----
-
-### 5️⃣ Deep Content Scraper Tool — `src/tools/deepScraper.ts`
-[src/tools/deepScraper.ts](file:///d:/shwet/code/DocuAI/src/tools/deepScraper.ts) extracts clean, readable text from target URLs:
-1. Runs `CheerioCrawler` across target URLs.
-2. Builds a JSDOM DOM tree from raw HTML.
-3. Uses Mozilla's `@mozilla/readability` to extract main article body, stripping navbars, ads, and footers.
-4. Uses `TurndownService` to convert extracted HTML into clean Markdown.
-5. Truncates page content to 800 characters to keep prompt contexts compact and efficient.
-
----
-
-### 6️⃣ Atomic Filesystem Writer Tool — `src/tools/fileSystem.ts`
-[src/tools/fileSystem.ts](file:///d:/shwet/code/DocuAI/src/tools/fileSystem.ts) ensures reports are saved safely without corruption or incomplete writes:
-* Ensures destination directory exists using `mkdirSync(dir, { recursive: true })`.
-* Writes content to a temporary file (`.tmp`).
-* Atomically renames `.tmp` to target destination (`renameSync`), guaranteeing POSIX-compliant atomic file creation.
-
----
-
-### 7️⃣ Command Line Interface — `src/chat.ts`
-[src/chat.ts](file:///d:/shwet/code/DocuAI/src/chat.ts) provides a terminal interface (`npm run chat`):
-* Reads lines from `process.stdin` via Node.js `readline`.
-* Maintains a session ID and mutates `AgentState` on each user prompt.
-* Displays formatted responses and numbered follow-up suggestions (`1`, `2`, `3`). Users can type `1`, `2`, or `3` to instantly ask a suggested question.
-* Triggers report generation when "generate report" is entered and prints report preview.
-
----
-
-## ⚡ Execution Flow Summary
-
-```
-User Input ("What are latest AI developments in 2026?")
-      │
-      ▼
-POST /api/chat OR CLI prompt
-      │
-      ▼
-runGraph() initializes loop
-      │
-      ▼
-State: CHAT ──(LLM decides search needed)──► State: RESEARCH
-                                                   │
-                                                   ▼
-                                        DuckDuckGo Search (5 URLs)
-                                                   │
-                                                   ▼
-                                        Cheerio + Readability Scrape
-                                                   │
-                                                   ▼
-State: CHAT ◄──(Injects [SEARCH RESULTS])─── Injects Context
-      │
-      ▼
-LLM generates expert response + 3 suggestions
-      │
-      ▼
-User Input ("generate report")
-      │
-      ▼
-State: REPORT ──► Compiles Summary ──► Atomic File Write ──► report.txt
+```json
+{
+  "sessionId": "session-...",
+  "reply": "Agent answer text",
+  "suggestions": ["Follow-up 1", "Follow-up 2", "Follow-up 3"],
+  "reportGenerated": false,
+  "reportPath": "./output/report.txt",
+  "error": "present only on agent errors"
+}
 ```
 
+- Omit `sessionId` to start a new session; pass the returned `sessionId` on later turns.
+- Send a message containing `generate report` to trigger report generation.
+- `reportGenerated` is `true` only on the turn that generated the report.
+
+### `GET /api/chat/session/:sessionId`
+
+Returns the public user/assistant message history for a session, plus `reportGenerated`.
+
+### `DELETE /api/chat/session/:sessionId`
+
+Deletes the session from memory.
+
+### `GET /health`
+
+Returns `{ "status": "healthy", "timestamp": "..." }`.
+
 ---
 
-## ⚙️ How to Run & Verify
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | Express server port |
+| `NODE_ENV` | `development` | Node environment |
+| `OPENROUTER_API_KEY` | none (required) | OpenRouter API key; placeholder `your_key` is rejected |
+| `OPENROUTER_MODEL` | `google/gemini-2.5-flash` | OpenRouter model ID |
+| `OPENROUTER_MAX_TOKENS` | `4096` | Output token cap; OpenRouter reserves credit based on this value |
+| `CRAWLEE_PERSIST_STORAGE` | `false` | Crawlee storage mode; crawlers also override this in code |
+| `LOG_LEVEL` | `info` | Logging level placeholder |
+
+The local `.env` in this workspace uses `deepseek/deepseek-v3.2` as the model and has `OPENROUTER_MAX_TOKENS=4096`.
+
+---
+
+## How to Run
 
 ### Prerequisites
-* Node.js v20+
-* Valid `OPENROUTER_API_KEY` in `.env` file
 
-### Commands
+- Node.js 22+ (`.nvmrc` specifies 22)
+- OpenRouter API key with credits
+
+### Install and configure
+
 ```bash
-# 1. Install dependencies
-npm ci
+npm install
+cp .env.example .env
+# Edit .env and set OPENROUTER_API_KEY, OPENROUTER_MODEL, OPENROUTER_MAX_TOKENS
+```
 
-# 2. Run Quality Gate Suite (Lint + Typecheck + Tests + Size Checks)
-npm run qa:all
+### Terminal CLI
 
-# 3. Start Development REST API Server (Express on port 3000)
-npm run dev
-
-# 4. Start Interactive Terminal CLI
+```bash
 npm run chat
 ```
 
+Example session:
+
+```text
+You: What are the latest AI developments?
+  1. ...
+  2. ...
+  3. ...
+You: generate report
+```
+
+Type `1`, `2`, or `3` to pick a suggestion, `generate report` to save a report, and `exit` to quit.
+
+### REST API (development)
+
+```bash
+npm run dev
+```
+
+Then test:
+
+```bash
+curl http://localhost:3000/health
+
+curl -X POST http://localhost:3000/api/chat \
+  -H "Content-Type: application/json" \
+  -d "{\"message\":\"What are the latest AI developments?\"}"
+
+curl -X POST http://localhost:3000/api/chat \
+  -H "Content-Type: application/json" \
+  -d "{\"sessionId\":\"YOUR_SESSION_ID\",\"message\":\"generate report\"}"
+```
+
+### Production build
+
+```bash
+npm run build
+npm start
+```
+
+### Verification commands
+
+```bash
+npm run lint
+npm run typecheck
+npm run validate-docs
+npm run check-sizes
+npm run test
+npm run qa:all
+```
+
 ---
-*Report updated and verified against codebase source files.*
+
+## Verification Performed
+
+- `npm run lint` — passes with 0 errors and 0 warnings.
+- `npm run typecheck` — passes.
+- `npm run validate-docs` — all docs pass validation.
+- `npm run check-sizes` — 0 errors, 0 warnings.
+- `npm run test` — 3 test files, 8 tests pass.
+- `npm run build` — TypeScript compiles to `dist/` successfully.
+- Live server smoke test — `GET /health` returned HTTP 200.
+- Live OpenRouter smoke test — `POST /api/chat` returned HTTP 200 with a model reply and 3 suggestions; before the fix the same call failed with HTTP 402 because no `max_tokens` was sent.
+- Live report flow — `generate report` returned `reportGenerated: true`, wrote both report files, and the following turn correctly returned `reportGenerated: false`.
+- Search tool smoke test — `searchDuckDuckGo("latest AI news 2026")` returned 5 URLs.
+- Scraper tool smoke test — `scrapeUrls(["https://example.com"])` returned title and Markdown content.
+
+---
+
+## Project Structure
+
+```
+DocuAI/
++-- .agents/                  # Agent skills and advisory taste preferences
++-- .github/workflows/ci.yml  # CI note (quality gates run via lefthook)
++-- docs/                     # Policies, ADRs, deployment and architecture docs
++-- output/report.txt         # Tracked report output target
++-- scripts/                  # validate-docs, validate-skills, check-file-sizes
++-- src/                      # Application source (see module map above)
++-- AGENTS.md                 # Coding agent rules and routing
++-- REPORT.md                 # This report
++-- README.md                 # Setup, run, API, and troubleshooting guide
++-- lefthook.yml              # Pre-push quality gate hooks
++-- package.json              # Scripts and dependencies
++-- tsconfig.json             # Strict TypeScript configuration
+```
+
+Note: `report.txt` in the project root is generated by the REPORT state and is git-ignored. `output/report.txt` is an existing tracked sample output and is overwritten when a new report is generated.
+
+---
+
+## Known Limitations
+
+- Sessions are stored in memory only; restarting the server clears all conversations and there is no session expiry.
+- The service is single-tenant and has no authentication layer.
+- DuckDuckGo HTML scraping and arbitrary site scraping can be blocked or rate-limited by third parties; the agent falls back to model knowledge when research fails.
+- Scraped page content is truncated to 800 characters per source to keep prompts compact.
+- OpenRouter availability and cost depend on the configured API key, model, and `OPENROUTER_MAX_TOKENS`.
+- No Docker or database configuration exists in this repository.

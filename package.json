@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/app.ts",
+    "start": "node dist/src/app.js",
+    "build": "tsc",
     "chat": "tsx src/chat.ts",
     "lint": "eslint . --fix",
     "typecheck": "tsc --noEmit",

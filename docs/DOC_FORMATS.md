@@ -1,4 +1,4 @@
-# DOC_FORMATS.md.hbs — Document Format Specification
+# Document Format Specification
 
 ← [AGENTS.md](../AGENTS.md)
 

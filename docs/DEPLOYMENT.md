@@ -7,35 +7,56 @@
 
 ---
 
-## Docker Compose
+## Current Status
 
-```bash
-# Build and start all services
-docker compose up -d --build
+DocuAI is currently a single-app Node.js service without Docker, database, or migration files. The deployment path is a standard Node.js build and start.
 
-# View logs
-docker compose logs -f app
-
-# Run database migrations
-docker compose exec app node dist/migrate.js
-
-# Health check
-curl http://localhost:3000/health
-```
+---
 
 ## Environment
 
-Copy `.env.example` to `.env` and fill in all values before deploying.
+Copy `.env.example` to `.env` and fill in all required values before starting.
 
 ```bash
 cp .env.example .env
 # Edit .env with production values
 ```
 
+Required values:
+
+| Variable | Purpose |
+|---|---|
+| `OPENROUTER_API_KEY` | OpenRouter API key |
+| `OPENROUTER_MODEL` | OpenRouter model ID |
+| `OPENROUTER_MAX_TOKENS` | Output token cap (controls reserved credit) |
+| `PORT` | HTTP port for the Express server (default 3000) |
+
+---
+
+## Production Build
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+`npm run build` compiles TypeScript to `dist/`; `npm start` runs `dist/src/app.js`.
+
+---
+
+## Health Check
+
+```bash
+curl http://localhost:3000/health
+```
+
+---
+
 ## Pre-Deploy Checklist
 
-- [ ] `.env` file exists with all required values
-- [ ] Database is accessible from the app container
-- [ ] `docker compose up -d --build` succeeds
+- [ ] `.env` exists with a valid `OPENROUTER_API_KEY`
+- [ ] `npm run qa:all` passes
+- [ ] `npm run build` succeeds
 - [ ] Health check endpoint returns 200
 - [ ] Logs show no startup errors

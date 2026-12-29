@@ -7,6 +7,9 @@ coverage/
 .vscode/
 .output/
 
+# Generated report written to project root by the REPORT state
+/report.txt
+
 # Research data preserved — tracked in git
 
 

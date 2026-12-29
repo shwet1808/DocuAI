@@ -7,6 +7,12 @@
 
 ---
 
+## Current Status
+
+DocuAI is currently single-tenant. The HTTP API keeps sessions in an in-memory `Map` keyed by `sessionId` and has no authentication or tenant isolation. The models below are guidelines only if multi-tenancy is added later.
+
+---
+
 ## Isolation Model
 
 Determine tenant isolation BEFORE database schema design.

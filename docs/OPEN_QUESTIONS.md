@@ -9,15 +9,9 @@ This file is the active inbox for unresolved decisions. Coding agents MUST check
 
 ---
 
-{{#each deferredDecisions}}
-### {{question}}
+## Open Questions
 
-**Decision timing:** {{timing}}
-**Status:** Deferred
-**Risk:** {{risk}}
-**Answer:** _Pending_
-
-{{/each}}
+_No open questions._
 
 ---
 

@@ -52,16 +52,18 @@ const sessions = new Map<string, AgentState>();
 router.post('/chat', async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     // ── 1. Validate request ──────────────────────────────────────────────────
-    const { message, sessionId } = req.body as { message?: string; sessionId?: string };
+    const body = (req.body ?? {}) as { message?: unknown; sessionId?: unknown };
+    const message = body.message;
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
 
-    if (!message || message.trim() === '') {
+    if (typeof message !== 'string' || message.trim() === '') {
       res.status(400).json({ error: 'The "message" field is required and cannot be empty.' });
       return;
     }
 
     // ── 2. Find or create the session ────────────────────────────────────────
     // Use the client-provided sessionId or generate a new unique one
-    const activeSessionId = sessionId?.trim() || `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const activeSessionId = sessionId || `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     let state = sessions.get(activeSessionId);
 
@@ -76,6 +78,8 @@ router.post('/chat', async (req: Request, res: Response, next: NextFunction): Pr
     }
 
     // ── 3. Append the user's message to conversation history ─────────────────
+    // Remember where this turn starts so we only return this turn's output.
+    const turnStartIndex = state.messages.length;
     state.messages.push({ role: 'user', content: message.trim() });
 
     // ── 4. Run the agent state machine ───────────────────────────────────────
@@ -84,11 +88,11 @@ router.post('/chat', async (req: Request, res: Response, next: NextFunction): Pr
     // ── 5. Save updated state back to session store ──────────────────────────
     sessions.set(activeSessionId, updatedState);
 
-    // ── 6. Extract the latest assistant reply ────────────────────────────────
+    // ── 6. Extract the latest assistant reply from this turn ─────────────────
     // Walk backwards through messages to find the last assistant reply.
     // We skip internal [SEARCH:...] triggers and system messages.
     let latestReply = '';
-    for (let i = updatedState.messages.length - 1; i >= 0; i--) {
+    for (let i = updatedState.messages.length - 1; i >= turnStartIndex; i--) {
       const msg = updatedState.messages[i];
       if (
         msg &&
@@ -100,10 +104,10 @@ router.post('/chat', async (req: Request, res: Response, next: NextFunction): Pr
       }
     }
 
-    // ── 7. Extract follow-up suggestions ─────────────────────────────────────
+    // ── 7. Extract follow-up suggestions from this turn ──────────────────────
     // The agent stores suggestions in a special system message as JSON.
     let suggestions: string[] = [];
-    for (let i = updatedState.messages.length - 1; i >= 0; i--) {
+    for (let i = updatedState.messages.length - 1; i >= turnStartIndex; i--) {
       const msg = updatedState.messages[i];
       if (msg && msg.role === 'system' && msg.content.startsWith('[AGENT_SUGGESTIONS]:')) {
         try {

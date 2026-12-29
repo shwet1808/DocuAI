@@ -27,7 +27,7 @@ import { writeReportAtomically } from '../tools/fileSystem.js';
 import { searchDuckDuckGo } from '../tools/searchEngine.js';
 import type { AgentState, Message } from '../types.js';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 // =============================================================================
 // CONSTANTS
@@ -58,6 +58,12 @@ const REPORT_TRIGGER_KEYWORDS = [
  * Prevents infinite loops (e.g. RESEARCH keeps failing and CHAT keeps retrying).
  */
 const MAX_LOOPS = 8;
+
+// OpenRouter reserves credit for max_tokens; override via OPENROUTER_MAX_TOKENS.
+const DEFAULT_MAX_TOKENS = 4096;
+
+/** Abort an LLM request if OpenRouter does not respond within this window. */
+const LLM_TIMEOUT_MS = 90_000;
 
 // =============================================================================
 // SYSTEM PROMPTS
@@ -140,16 +146,14 @@ The output you generate will be saved DIRECTLY to report.txt. Write only the rep
 // LLM CALLER
 // =============================================================================
 
-/**
- * Calls the OpenRouter API with the conversation history and a system prompt.
- *
- * @param messages    - The full conversation history (user/assistant/system messages)
- * @param systemPrompt - The system instructions for this specific state
- * @returns           - The LLM's response text (trimmed)
- * @throws            - Error if the API key is missing or the API call fails
- */
+function getMaxTokens(): number {
+  const raw = (process.env.OPENROUTER_MAX_TOKENS ?? '').trim();
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_TOKENS;
+}
+
+/** Calls OpenRouter with the conversation history and returns the trimmed response text. */
 async function callLLM(messages: Message[], systemPrompt: string): Promise<string> {
-  // Read configuration from environment variables
   const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
   const model = (process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash').trim();
 
@@ -157,7 +161,6 @@ async function callLLM(messages: Message[], systemPrompt: string): Promise<strin
     throw new Error('Please configure a valid OPENROUTER_API_KEY in your .env file.');
   }
 
-  // Build the request payload for OpenRouter (OpenAI-compatible format)
   const payload = {
     model,
     messages: [
@@ -165,6 +168,7 @@ async function callLLM(messages: Message[], systemPrompt: string): Promise<strin
       ...messages, // Append the full conversation history after the system prompt
     ],
     temperature: 0.3, // Slightly higher than 0.1 to allow natural, varied responses
+    max_tokens: getMaxTokens(),
   };
 
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -176,6 +180,7 @@ async function callLLM(messages: Message[], systemPrompt: string): Promise<strin
       'X-Title': 'DocuAI',
     },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -216,6 +221,24 @@ function isReportRequest(messages: Message[]): boolean {
 }
 
 // =============================================================================
+// UTILITY: Extract [SEARCH: query] command
+// =============================================================================
+
+/**
+ * Finds a [SEARCH: query] command on its own line in the LLM response.
+ *
+ * @param text - The LLM response text
+ * @returns    - The trimmed search query, or null if no command is present
+ */
+function findSearchCommand(text: string): string | null {
+  const match = text.match(/^\[search:\s*([^\n\r\]]+)]$/im);
+  if (!match?.[1]) return null;
+
+  const query = match[1].trim();
+  return query.length > 0 ? query : null;
+}
+
+// =============================================================================
 // UTILITY: Parse suggestions from LLM response
 // =============================================================================
 
@@ -233,9 +256,10 @@ function parseSuggestions(text: string): string[] {
 
   // Split by newline, filter lines that start with a number (1. 2. 3.)
   return match[1]
-    .split('\n')
+    .split(/\r?\n/)
     .map((line) => line.replace(/^\d+\.\s*/, '').trim()) // Remove "1. " prefix
-    .filter((line) => line.length > 0); // Remove empty lines
+    .filter((line) => line.length > 0) // Remove empty lines
+    .slice(0, 3);
 }
 
 // =============================================================================
@@ -270,6 +294,10 @@ function stripSuggestionsBlock(text: string): string {
 export async function runGraph(state: AgentState): Promise<AgentState> {
   let loops = 0;
 
+  // Per-turn output fields must not leak across turns.
+  state.finalReport = undefined;
+  state.errorReason = undefined;
+
   // ── Pre-check: Did the user ask for a report? ──────────────────────────────
   // We check this BEFORE entering the state loop so the REPORT state is
   // always triggered correctly regardless of the current state.
@@ -295,11 +323,10 @@ export async function runGraph(state: AgentState): Promise<AgentState> {
         const responseText = await callLLM(state.messages, CHAT_PROMPT);
 
         // Check if the LLM wants to search the web before answering
-        const searchCommandMatch = responseText.match(/^\[search:\s*([\S\s]+?)]$/im);
+        const searchQuery = findSearchCommand(responseText);
 
-        if (searchCommandMatch && searchCommandMatch[1]) {
+        if (searchQuery) {
           // LLM wants web data — store the query and switch to RESEARCH
-          const searchQuery = searchCommandMatch[1].trim();
           console.log(`[Session: ${state.sessionId}] LLM requested search: "${searchQuery}"`);
 
           // Add a system message recording the search trigger (visible in history)
@@ -354,9 +381,9 @@ export async function runGraph(state: AgentState): Promise<AgentState> {
         for (let i = state.messages.length - 1; i >= 0; i--) {
           const msg = state.messages[i];
           if (msg && msg.role === 'assistant') {
-            const match = msg.content.match(/^\[search:\s*([\S\s]+?)]$/im);
-            if (match && match[1]) {
-              searchQuery = match[1].trim();
+            const match = findSearchCommand(msg.content);
+            if (match) {
+              searchQuery = match;
               break;
             }
           }

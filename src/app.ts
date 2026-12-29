@@ -4,7 +4,7 @@ import type { Request, Response, NextFunction } from 'express';
 
 import chatRouter from './routes/chatRoutes.js';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -20,10 +20,11 @@ app.get('/health', (_req: Request, res: Response) => {
 });
 
 // Global error handler
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
   console.error('Unhandled server error:', err);
-  res.status(500).json({
-    error: 'Internal Server Error',
+  const status = typeof err.status === 'number' && err.status >= 400 && err.status < 500 ? err.status : 500;
+  res.status(status).json({
+    error: status === 500 ? 'Internal Server Error' : err.message,
     message: err.message,
   });
 });
@@ -42,7 +43,7 @@ process.on('uncaughtException', (error: Error) => {
   });
 });
 
-process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
+process.on('unhandledRejection', (reason: unknown, promise: Promise<unknown>) => {
   console.error('CRITICAL: Unhandled Rejection at:', promise, 'reason:', reason);
 });
 

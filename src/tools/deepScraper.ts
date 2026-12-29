@@ -3,6 +3,8 @@ import { CheerioCrawler, Configuration } from 'crawlee';
 import { JSDOM } from 'jsdom';
 import TurndownService from 'turndown';
 
+const MAX_MARKDOWN_LENGTH = 800;
+
 export interface ScrapedResult {
   url: string;
   title: string;
@@ -39,12 +41,15 @@ export async function scrapeUrls(urls: string[]): Promise<ScrapedResult[]> {
           markdown = turndownService.turndown(bodyText);
         }
 
-        // Clean up markdown spacing
-        markdown = markdown.replace(/\s+/g, ' ').trim();
+        // Normalize horizontal spacing while preserving headings and paragraphs
+        markdown = markdown
+          .replace(/[\t ]+/g, ' ')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
 
-        // Truncate to a max of 800 characters
-        if (markdown.length > 800) {
-          markdown = markdown.slice(0, 800) + '\n... (truncated)';
+        // Truncate to keep prompt contexts compact
+        if (markdown.length > MAX_MARKDOWN_LENGTH) {
+          markdown = markdown.slice(0, MAX_MARKDOWN_LENGTH) + '\n... (truncated)';
         }
 
         results.push({
