@@ -41,7 +41,7 @@ npm run build
 npm start
 ```
 
-`npm run build` compiles TypeScript to `dist/`; `npm start` runs `dist/src/app.js`.
+`npm run build` compiles TypeScript to `dist/`; `npm start` runs `dist/server/app.js`.
 
 ---
 

@@ -31,3 +31,5 @@
 ## Architecture
 
 Decisions live in [docs/decisions/](decisions/README.md).
+
+Project analysis and change history live in [reports/REPORT.md](../reports/REPORT.md).

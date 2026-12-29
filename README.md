@@ -11,7 +11,7 @@ DocuAI answers questions conversationally, autonomously searches and scrapes the
 - Conversational AI with 3 suggested follow-up questions per turn
 - Autonomous web research: DuckDuckGo search + Crawlee/Readability scraping
 - Clean Markdown extraction with JSDOM, `@mozilla/readability`, and Turndown
-- Structured report generation saved atomically to `./output/report.txt` and `./report.txt`
+- Structured report generation saved atomically to `./reports/generated/report.txt`
 - Express REST API with in-memory per-session conversation state
 - Interactive terminal CLI (`npm run chat`)
 
@@ -128,24 +128,38 @@ npm start
 ## Project Structure
 
 ```
-src/         # application source code
-  routes/    # Express chat routes and in-memory session store
-  services/  # agent state machine and OpenRouter integration
-  tools/     # search, scraper, and atomic file writer
-  app.ts     # Express server entrypoint
-  chat.ts    # CLI entrypoint
-  types.ts   # shared types
-docs/        # project documentation and policies
-scripts/     # validation and quality tooling
-output/      # generated report output directory
-REPORT.md    # full architecture, analysis, and repair report
+src/                    # application source code
+  agent/                # runtime agent
+    graph.ts            # state machine (CHAT, RESEARCH, REPORT, ERROR)
+    llm.ts              # OpenRouter client
+    messages.ts         # shared reply extraction helper
+    prompts.ts          # system prompts
+  server/               # HTTP interface
+    app.ts              # Express server entrypoint
+    routes/             # chat routes and in-memory session store
+  tools/                # search, scraper, and atomic report writer
+  cli.ts                # terminal CLI entrypoint
+  config.ts             # shared constants and canonical paths
+  errors.ts             # shared error normalization helper
+  types.ts              # shared types
+tests/                  # automated tests mirroring src/
+  agent/                # state machine tests
+  tools/                # file writer tests
+reports/                # reports
+  REPORT.md             # full architecture, analysis, and repair report
+  generated/            # runtime report output (git-ignored)
+docs/                   # project documentation and policies
+scripts/                # validation and quality tooling
+.agents/                # coding-agent workspace
+  skills/               # reusable agent skills
+  taste/                # advisory learned preferences
 ```
 
 ---
 
 ## Documentation
 
-- [REPORT.md](REPORT.md) — full project report, architecture, and recent fixes
+- [reports/REPORT.md](reports/REPORT.md) — full project report, architecture, and recent fixes
 - [docs/README.md](docs/README.md) — documentation index
 
 ---

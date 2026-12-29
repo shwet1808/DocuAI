@@ -28,7 +28,7 @@ export interface Message {
  *
  *  REPORT   → Activated when the user requests a report (e.g. "generate
  *             report", "give me the result"). Compiles the full conversation
- *             into a structured report.txt file.
+ *             into a structured report file.
  *
  *  ERROR    → Fallback state when something goes unexpectedly wrong.
  */
@@ -38,12 +38,12 @@ export type StateName = 'CHAT' | 'RESEARCH' | 'REPORT' | 'ERROR';
  * The full state of one user session.
  * This object is passed through the entire state machine on every user turn.
  *
- * sessionId       → unique ID for this conversation (used to persist session in the API)
- * messages        → full conversation history (user, assistant, system messages)
- * currentState    → which node the state machine is currently in
- * finalReport     → the generated report text (populated in REPORT state)
- * errorReason     → human-readable error description (populated in ERROR state)
- * previousState   → the state to return to after RESEARCH completes
+ * sessionId     → unique ID for this conversation (used to persist session in the API)
+ * messages      → full conversation history (user, assistant, system messages)
+ * currentState  → which node the state machine is currently in
+ * finalReport   → the generated report text (populated in REPORT state)
+ * errorReason   → human-readable error description (populated in ERROR state)
+ * suggestions   → follow-up suggestions for the current turn
  */
 export interface AgentState {
   sessionId: string;
@@ -51,7 +51,7 @@ export interface AgentState {
   currentState: StateName;
   finalReport?: string;
   errorReason?: string;
-  previousState?: StateName;
+  suggestions?: string[];
 }
 
 /**

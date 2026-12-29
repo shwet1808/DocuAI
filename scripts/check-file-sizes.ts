@@ -81,6 +81,11 @@ if (existsSync(srcDir)) {
   scan(srcDir, true);
 }
 
+const testsDir = join(__dirname, "..", "tests");
+if (existsSync(testsDir)) {
+  scan(testsDir, true);
+}
+
 const scriptsDir = join(__dirname, "..", "scripts");
 if (existsSync(scriptsDir)) {
   scan(scriptsDir, true);

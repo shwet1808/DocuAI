@@ -1,19 +1,33 @@
-import { writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
+// =============================================================================
+// fileSystem.ts
+// Atomic file writer for generated reports.
+// =============================================================================
+
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
-/**
- * Writes the final report content atomically to a file path.
- * It writes first to a .tmp file and then renames it.
- */
-export function writeReportAtomically(content: string, relativePath: string = './output/report.txt'): void {
+import { REPORT_OUTPUT_PATH } from '../config.js';
+
+/** Writes the report atomically using a unique temp file and rename. */
+export async function writeReportAtomically(
+  content: string,
+  relativePath: string = REPORT_OUTPUT_PATH,
+): Promise<void> {
   const absolutePath = resolve(relativePath);
-  const dir = dirname(absolutePath);
+  const tmpPath = `${absolutePath}.${process.pid}.${randomUUID()}.tmp`;
 
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
+  await mkdir(dirname(absolutePath), { recursive: true });
+
+  try {
+    await writeFile(tmpPath, content, 'utf-8');
+    await rename(tmpPath, absolutePath);
+  } catch (error: unknown) {
+    try {
+      await rm(tmpPath, { force: true });
+    } catch (cleanupError: unknown) {
+      console.error('Failed to remove temporary report file:', cleanupError);
+    }
+    throw error;
   }
-
-  const tmpPath = `${absolutePath}.tmp`;
-  writeFileSync(tmpPath, content, 'utf-8');
-  renameSync(tmpPath, absolutePath);
 }

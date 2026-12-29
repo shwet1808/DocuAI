@@ -1,3 +1,8 @@
+// =============================================================================
+// deepScraper.ts
+// Fetches pages and converts the main article content to compact Markdown.
+// =============================================================================
+
 import { Readability } from '@mozilla/readability';
 import { CheerioCrawler, Configuration } from 'crawlee';
 import { JSDOM } from 'jsdom';
@@ -11,8 +16,11 @@ export interface ScrapedResult {
   markdown: string;
 }
 
-export async function scrapeUrls(urls: string[]): Promise<ScrapedResult[]> {
-  const results: ScrapedResult[] = [];
+/** Scrapes the provided URLs and returns Markdown content in input order. */
+export async function scrapeUrls(urls: readonly string[]): Promise<ScrapedResult[]> {
+  if (urls.length === 0) return [];
+
+  const resultsByUrl = new Map<string, ScrapedResult>();
   const turndownService = new TurndownService();
 
   const config = new Configuration({
@@ -20,55 +28,57 @@ export async function scrapeUrls(urls: string[]): Promise<ScrapedResult[]> {
     purgeOnStart: true,
   });
 
-  const crawler = new CheerioCrawler({
-    maxConcurrency: 5,
-    requestHandler: async ({ request, body }) => {
-      try {
-        const dom = new JSDOM(body, { url: request.url });
-        const reader = new Readability(dom.window.document);
-        const article = reader.parse();
+  const crawler = new CheerioCrawler(
+    {
+      maxConcurrency: 5,
+      maxRequestRetries: 1,
+      requestHandlerTimeoutSecs: 30,
+      requestHandler: async ({ request, body }) => {
+        try {
+          const dom = new JSDOM(body, { url: request.url });
+          try {
+            const reader = new Readability(dom.window.document);
+            const article = reader.parse();
 
-        let title = '';
-        let markdown = '';
+            let title: string;
+            let markdown: string;
 
-        if (article) {
-          title = article.title || request.url;
-          markdown = turndownService.turndown(article.content || '');
-        } else {
-          // Fallback to basic text content extraction if readability fails
-          title = dom.window.document.title || request.url;
-          const bodyText = dom.window.document.body?.textContent || '';
-          markdown = turndownService.turndown(bodyText);
+            if (article) {
+              title = article.title || request.url;
+              markdown = turndownService.turndown(article.content || '');
+            } else {
+              title = dom.window.document.title || request.url;
+              const bodyText = dom.window.document.body?.textContent || '';
+              markdown = turndownService.turndown(bodyText);
+            }
+
+            markdown = markdown
+              .replace(/[\t ]+/g, ' ')
+              .replace(/\n{3,}/g, '\n\n')
+              .trim();
+
+            if (markdown.length > MAX_MARKDOWN_LENGTH) {
+              markdown = markdown.slice(0, MAX_MARKDOWN_LENGTH) + '\n... (truncated)';
+            }
+
+            resultsByUrl.set(request.url, { url: request.url, title, markdown });
+          } finally {
+            dom.window.close();
+          }
+        } catch (error: unknown) {
+          console.error(`Error processing content for ${request.url}:`, error);
         }
-
-        // Normalize horizontal spacing while preserving headings and paragraphs
-        markdown = markdown
-          .replace(/[\t ]+/g, ' ')
-          .replace(/\n{3,}/g, '\n\n')
-          .trim();
-
-        // Truncate to keep prompt contexts compact
-        if (markdown.length > MAX_MARKDOWN_LENGTH) {
-          markdown = markdown.slice(0, MAX_MARKDOWN_LENGTH) + '\n... (truncated)';
-        }
-
-        results.push({
-          url: request.url,
-          title,
-          markdown,
-        });
-      } catch (err) {
-        console.error(`Error processing content for ${request.url}:`, err);
-      }
+      },
+      failedRequestHandler: async ({ request, error }) => {
+        console.error(`Failed crawling request ${request.url}:`, error);
+      },
     },
-    failedRequestHandler: async ({ request, error }) => {
-      console.error(`Failed crawling request ${request.url}:`, error);
-    },
-  }, config);
+    config,
+  );
 
-  if (urls.length > 0) {
-    await crawler.run(urls);
-  }
+  await crawler.run([...urls]);
 
-  return results;
+  return urls
+    .map((url) => resultsByUrl.get(url))
+    .filter((result): result is ScrapedResult => result !== undefined);
 }

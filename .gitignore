@@ -7,8 +7,9 @@ coverage/
 .vscode/
 .output/
 
-# Generated report written to project root by the REPORT state
-/report.txt
+# Runtime-generated reports (keep the folder placeholder)
+reports/generated/*
+!reports/generated/.gitkeep
 
 # Research data preserved — tracked in git
 

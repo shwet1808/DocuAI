@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import type { AgentState } from '../types.js';
+import { runGraph } from '../../src/agent/graph.js';
+import type { AgentState } from '../../src/types.js';
 
 const { writeReportAtomicallyMock, searchDuckDuckGoMock, scrapeUrlsMock } = vi.hoisted(() => ({
   writeReportAtomicallyMock: vi.fn(),
@@ -8,19 +9,17 @@ const { writeReportAtomicallyMock, searchDuckDuckGoMock, scrapeUrlsMock } = vi.h
   scrapeUrlsMock: vi.fn(),
 }));
 
-vi.mock('../tools/fileSystem.js', () => ({
+vi.mock('../../src/tools/fileSystem.js', () => ({
   writeReportAtomically: writeReportAtomicallyMock,
 }));
 
-vi.mock('../tools/searchEngine.js', () => ({
+vi.mock('../../src/tools/searchEngine.js', () => ({
   searchDuckDuckGo: searchDuckDuckGoMock,
 }));
 
-vi.mock('../tools/deepScraper.js', () => ({
+vi.mock('../../src/tools/deepScraper.js', () => ({
   scrapeUrls: scrapeUrlsMock,
 }));
-
-import { runGraph } from './agentGraph.js';
 
 function createState(messages: AgentState['messages']): AgentState {
   return {
@@ -73,15 +72,8 @@ describe('runGraph', () => {
 
     const assistantMessage = result.messages.find((message) => message.role === 'assistant');
     expect(assistantMessage?.content).toBe('Hello there!');
-
-    const suggestionsMessage = result.messages.find((message) =>
-      message.content.startsWith('[AGENT_SUGGESTIONS]:'),
-    );
-    expect(suggestionsMessage).toBeDefined();
-    const suggestions = JSON.parse(
-      String(suggestionsMessage?.content).replace('[AGENT_SUGGESTIONS]:', '').trim(),
-    ) as string[];
-    expect(suggestions).toEqual(['First question', 'Second question', 'Third question']);
+    expect(result.suggestions).toEqual(['First question', 'Second question', 'Third question']);
+    expect(result.messages.some((message) => message.role === 'system')).toBe(false);
   });
 
   it('uses OPENROUTER_MAX_TOKENS when configured', async () => {
@@ -132,10 +124,14 @@ describe('runGraph', () => {
     );
     expect(searchResultsMessage?.content).toContain('Example content');
 
-    const lastAssistant = [...result.messages]
-      .reverse()
-      .find((message) => message.role === 'assistant' && !message.content.startsWith('[SEARCH:'));
+    const lastAssistant = [...result.messages].reverse().find((message) => message.role === 'assistant');
     expect(lastAssistant?.content).toBe('Answer');
+    expect(result.suggestions).toEqual(['A', 'B', 'C']);
+    expect(
+      result.messages.some(
+        (message) => message.role === 'assistant' && message.content.startsWith('[SEARCH:'),
+      ),
+    ).toBe(false);
   });
 
   it('generates a report and clears finalReport on the next turn', async () => {
@@ -145,7 +141,8 @@ describe('runGraph', () => {
 
     expect(reportState.currentState).toBe('REPORT');
     expect(reportState.finalReport).toBe('# Report\n\nSome content');
-    expect(writeReportAtomicallyMock).toHaveBeenCalledTimes(2);
+    expect(reportState.suggestions).toBeUndefined();
+    expect(writeReportAtomicallyMock).toHaveBeenCalledTimes(1);
 
     reportState.messages.push({ role: 'user', content: 'Hello again' });
     mockLLMResponse('Normal reply\n[SUGGESTIONS]\n1. A\n2. B\n3. C\n[/SUGGESTIONS]');
